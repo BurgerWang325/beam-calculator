@@ -99,7 +99,7 @@ def solve_beam(L, E, I, supports, loads):
 # 2. Web UI 界面构建 (V3: 动态状态管理)
 # ==========================================
 st.set_page_config(page_title="梁变形智能计算器", layout="wide")
-st.title("📐 梁的内力变形计算与强度校核 (终极版)")
+st.title("梁的内力变形计算与强度校核")
 
 # 初始化 Session State，用于持久化存储动态添加的荷载和支座
 if 'supports' not in st.session_state:
