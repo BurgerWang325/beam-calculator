@@ -3,6 +3,7 @@ import sympy as sp
 import numpy as np
 import plotly.graph_objects as go
 
+
 def draw_structure_sketch(L, supports, loads):
     """根据当前的梁长、支座和荷载配置，绘制实时的结构预览简图"""
     fig = go.Figure()
@@ -77,6 +78,7 @@ def draw_structure_sketch(L, supports, loads):
         margin=dict(l=20, r=20, t=40, b=20)
     )
     return fig
+
 
 # ==========================================
 # 1. 核心计算模块 (V3: 全局平衡法支持任意弹簧与超静定)
@@ -281,6 +283,9 @@ with st.sidebar:
 
 # --- 主界面计算与绘图 ---
 st.info("💡 提示：未配置支座的梁段末端程序将自动识别为【自由端】。配置完成后点击下方按钮计算。")
+
+st.plotly_chart(draw_structure_sketch(L, st.session_state.supports, st.session_state.loads), use_container_width=True)
+
 
 if st.button("🚀 执行解析与图表绘制", type="primary", use_container_width=True):
     if len(st.session_state.supports) == 0:
