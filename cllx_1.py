@@ -3,6 +3,81 @@ import sympy as sp
 import numpy as np
 import plotly.graph_objects as go
 
+def draw_structure_sketch(L, supports, loads):
+    """根据当前的梁长、支座和荷载配置，绘制实时的结构预览简图"""
+    fig = go.Figure()
+    
+    # 1. 画梁本体 (黑色粗线)
+    fig.add_trace(go.Scatter(
+        x=[0, L], y=[0, 0], mode='lines', 
+        line=dict(color='black', width=8), 
+        name='梁 (Beam)', hoverinfo='x'
+    ))
+    
+    # 2. 画支座 (用不同形状的 Marker 表示)
+    for sup in supports:
+        loc = sup['loc']
+        if sup['type'] == '铰支座 (固定/滑动)':
+            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
+                                     marker=dict(symbol='triangle-up', size=18, color='green'),
+                                     name=f"铰支座 @ {loc}m"))
+        elif sup['type'] == '固支座':
+            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
+                                     marker=dict(symbol='square', size=18, color='darkblue'),
+                                     name=f"固支座 @ {loc}m"))
+        elif '弹簧' in sup['type']:
+            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
+                                     marker=dict(symbol='diamond', size=14, color='orange'),
+                                     name=f"{sup['type']} @ {loc}m"))
+                                     
+    # 3. 画荷载 (力用倒三角表示，均布荷载用半透明色块表示)
+    for load in loads:
+        if load['type'] == '集中力 (F)':
+            loc = load['loc']
+            val = load['value']
+            sym = 'triangle-down' if val > 0 else 'triangle-up' # 正值向下，负值向上
+            fig.add_trace(go.Scatter(x=[loc], y=[0.2 if val > 0 else -0.2], mode='markers+text',
+                                     marker=dict(symbol=sym, size=16, color='red'),
+                                     text=[f"{val} N"], textposition="top center" if val>0 else "bottom center",
+                                     name=f"集中力 @ {loc}m"))
+                                     
+        elif load['type'] == '集中力偶 (M)':
+            loc = load['loc']
+            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers+text',
+                                     marker=dict(symbol='circle-open', size=22, color='purple', line=dict(width=3)),
+                                     text=[f"{load['value']} N·m"], textposition="top center",
+                                     name=f"集中力偶 @ {loc}m"))
+                                     
+        elif load['type'] == '均布荷载 (q)':
+            start, end = load['start'], load['end']
+            val = load['value']
+            y_val = 0.15 if val > 0 else -0.15
+            # 画一个矩形色块代表均布荷载
+            fig.add_trace(go.Scatter(x=[start, start, end, end, start], y=[0, y_val, y_val, 0, 0], 
+                                     fill='toself', fillcolor='rgba(255, 0, 0, 0.2)', line=dict(color='red', dash='dot'),
+                                     name=f"均布荷载", text=f"{val} N/m", hoverinfo="text+name"))
+                                     
+        elif load['type'] == '线性分布荷载 (三角)':
+            start, end = load['start'], load['end']
+            val = load['value']
+            y_val = 0.15 if val > 0 else -0.15
+            # 画一个直角三角形色块
+            fig.add_trace(go.Scatter(x=[start, end, end, start], y=[0, y_val, 0, 0], 
+                                     fill='toself', fillcolor='rgba(255, 165, 0, 0.2)', line=dict(color='orange', dash='dot'),
+                                     name=f"三角荷载", text=f"Max: {val} N/m", hoverinfo="text+name"))
+
+    # 4. 优化图表布局
+    fig.update_layout(
+        title="🏗️ 结构受力与支座简图 (实时预览)",
+        xaxis=dict(title="梁坐标 x (m)", range=[-L*0.05, L*1.05], zeroline=False),
+        yaxis=dict(range=[-1, 1], showticklabels=False, zeroline=False, showgrid=False), # Y轴仅做占位，不显示具体数值
+        height=300,
+        showlegend=False,
+        plot_bgcolor="white",
+        margin=dict(l=20, r=20, t=40, b=20)
+    )
+    return fig
+
 # ==========================================
 # 1. 核心计算模块 (V3: 全局平衡法支持任意弹簧与超静定)
 # ==========================================
