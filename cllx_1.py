@@ -2,83 +2,117 @@ import streamlit as st
 import sympy as sp
 import numpy as np
 import plotly.graph_objects as go
+import matplotlib.pyplot as plt  # 【新增】用于绘制教科书级标准受力图
+import matplotlib.patches as patches # 【新增】用于绘制标准几何图形
 
 
-def draw_structure_sketch(L, supports, loads):
-    """根据当前的梁长、支座和荷载配置，绘制实时的结构预览简图"""
-    fig = go.Figure()
+def draw_textbook_sketch(L, supports, loads):
+    """使用 Matplotlib 绘制教科书级别的标准力学结构简图"""
+    fig, ax = plt.subplots(figsize=(10, 3.5), dpi=150)
     
-    # 1. 画梁本体 (黑色粗线)
-    fig.add_trace(go.Scatter(
-        x=[0, L], y=[0, 0], mode='lines', 
-        line=dict(color='black', width=8), 
-        name='梁 (Beam)', hoverinfo='x'
-    ))
+    # 获取特征尺寸用于缩放比例
+    l_span = max(L, 1.0)
+    dx = 0.02 * l_span
     
-    # 2. 画支座 (用不同形状的 Marker 表示)
+    # 1. 画主梁 (黑色粗线)
+    ax.plot([0, L], [0, 0], color='black', linewidth=4, zorder=3)
+    
+    # --- 辅助函数：画地基斜线 (Hatching) ---
+    def draw_hatching(x_start, x_end, y, is_vertical=False, left_side=True):
+        if not is_vertical:
+            # 水平向下的地基
+            num_lines = max(5, int((x_end - x_start) / (dx*0.5)))
+            for xi in np.linspace(x_start, x_end, num_lines):
+                ax.plot([xi, xi - dx*0.8], [y, y - 0.2], color='black', lw=1)
+        else:
+            # 垂直的墙面地基
+            for yi in np.linspace(y-0.4, y+0.4, 8):
+                if left_side:
+                    ax.plot([x_start, x_start - dx*0.8], [yi, yi - 0.2], color='black', lw=1)
+                else:
+                    ax.plot([x_start, x_start + dx*0.8], [yi, yi - 0.2], color='black', lw=1)
+
+    # 2. 画支座
     for sup in supports:
-        loc = sup['loc']
+        x = sup['loc']
         if sup['type'] == '铰支座 (固定/滑动)':
-            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
-                                     marker=dict(symbol='triangle-up', size=18, color='green'),
-                                     name=f"铰支座 @ {loc}m"))
+            # 画标准的等腰三角形
+            triangle = patches.Polygon([[x, 0], [x-dx*1.5, -0.4], [x+dx*1.5, -0.4]], 
+                                       closed=True, facecolor='white', edgecolor='black', lw=2, zorder=4)
+            ax.add_patch(triangle)
+            # 地基横线
+            ax.plot([x-dx*2.5, x+dx*2.5], [-0.4, -0.4], color='black', lw=2)
+            # 地基斜线
+            draw_hatching(x-dx*2.5, x+dx*2.5, -0.4)
+            
         elif sup['type'] == '固支座':
-            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
-                                     marker=dict(symbol='square', size=18, color='darkblue'),
-                                     name=f"固支座 @ {loc}m"))
+            # 墙体竖线
+            ax.plot([x, x], [-0.5, 0.5], color='black', lw=3)
+            # 自动判断固支座在左边还是右边，画地基斜线
+            is_left = True if x <= L/2 else False
+            draw_hatching(x, x, 0, is_vertical=True, left_side=is_left)
+            
         elif '弹簧' in sup['type']:
-            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers',
-                                     marker=dict(symbol='diamond', size=14, color='orange'),
-                                     name=f"{sup['type']} @ {loc}m"))
-                                     
-    # 3. 画荷载 (力用倒三角表示，均布荷载用半透明色块表示)
+            # 用锯齿线画弹簧
+            sy = np.linspace(0, -0.5, 7)
+            sx = x + dx * np.sin(np.arange(7) * np.pi)
+            ax.plot(sx, sy, color='royalblue', lw=2)
+            # 弹簧底部挡板
+            ax.plot([x-dx*1.5, x+dx*1.5], [-0.5, -0.5], color='black', lw=2)
+            draw_hatching(x-dx*1.5, x+dx*1.5, -0.5)
+
+    # 3. 画外力荷载
+    max_h = 0.8 # 力箭头基准高度
     for load in loads:
         if load['type'] == '集中力 (F)':
-            loc = load['loc']
+            x = load['loc']
             val = load['value']
-            sym = 'triangle-down' if val > 0 else 'triangle-up' # 正值向下，负值向上
-            fig.add_trace(go.Scatter(x=[loc], y=[0.2 if val > 0 else -0.2], mode='markers+text',
-                                     marker=dict(symbol=sym, size=16, color='red'),
-                                     text=[f"{val} N"], textposition="top center" if val>0 else "bottom center",
-                                     name=f"集中力 @ {loc}m"))
-                                     
+            y_tail = max_h if val > 0 else -max_h
+            # 画红色实心箭头
+            ax.annotate("", xy=(x, 0.05 if val>0 else -0.05), xytext=(x, y_tail), 
+                        arrowprops=dict(arrowstyle="-|>", color="crimson", lw=2.5, mutation_scale=20))
+            ax.text(x, y_tail + (0.15 if val>0 else -0.2), f"{val} N", 
+                    color='crimson', ha='center', va='center', fontsize=11, fontweight='bold')
+            
         elif load['type'] == '集中力偶 (M)':
-            loc = load['loc']
-            fig.add_trace(go.Scatter(x=[loc], y=[0], mode='markers+text',
-                                     marker=dict(symbol='circle-open', size=22, color='purple', line=dict(width=3)),
-                                     text=[f"{load['value']} N·m"], textposition="top center",
-                                     name=f"集中力偶 @ {loc}m"))
-                                     
-        elif load['type'] == '均布荷载 (q)':
+            x = load['loc']
+            val = load['value']
+            # 用半圆弧+箭头表示力偶
+            rad = "arc3,rad=-1.2" if val > 0 else "arc3,rad=1.2"
+            ax.annotate("", xy=(x+dx*2, 0), xytext=(x-dx*2, 0), 
+                        arrowprops=dict(arrowstyle="-|>", color="purple", lw=2.5, mutation_scale=20, connectionstyle=rad))
+            ax.text(x, 0.5, f"{val} N·m", color='purple', ha='center', fontsize=11, fontweight='bold')
+            
+        elif load['type'] == '均布荷载 (q)' or load['type'] == '线性分布荷载 (三角)':
             start, end = load['start'], load['end']
             val = load['value']
-            y_val = 0.15 if val > 0 else -0.15
-            # 画一个矩形色块代表均布荷载
-            fig.add_trace(go.Scatter(x=[start, start, end, end, start], y=[0, y_val, y_val, 0, 0], 
-                                     fill='toself', fillcolor='rgba(255, 0, 0, 0.2)', line=dict(color='red', dash='dot'),
-                                     name=f"均布荷载", text=f"{val} N/m", hoverinfo="text+name"))
-                                     
-        elif load['type'] == '线性分布荷载 (三角)':
-            start, end = load['start'], load['end']
-            val = load['value']
-            y_val = 0.15 if val > 0 else -0.15
-            # 画一个直角三角形色块
-            fig.add_trace(go.Scatter(x=[start, end, end, start], y=[0, y_val, 0, 0], 
-                                     fill='toself', fillcolor='rgba(255, 165, 0, 0.2)', line=dict(color='orange', dash='dot'),
-                                     name=f"三角荷载", text=f"Max: {val} N/m", hoverinfo="text+name"))
+            
+            y_start = max_h if val > 0 else -max_h
+            y_end = max_h if load['type'] == '均布荷载 (q)' else 0.05
+            if val < 0 and load['type'] == '均布荷载 (q)': y_end = -max_h
+            
+            # 画顶部连线
+            ax.plot([start, end], [y_start, y_end], color='crimson', lw=2)
+            # 批量画向下/向上的密集箭头
+            num_arrows = max(3, int((end - start) / (dx * 2.5)))
+            x_arr = np.linspace(start, end, num_arrows)
+            y_arr = np.linspace(y_start, y_end, num_arrows)
+            
+            for xa, ya in zip(x_arr, y_arr):
+                if abs(ya) > 0.1: # 长度太短的箭头不画
+                    ax.annotate("", xy=(xa, 0.05 if val>0 else -0.05), xytext=(xa, ya), 
+                                arrowprops=dict(arrowstyle="-|>", color="crimson", lw=1.5, mutation_scale=15))
+            ax.text((start+end)/2, max(y_start, y_end) + 0.15, f"{val} N/m", 
+                    color='crimson', ha='center', fontsize=11, fontweight='bold')
 
-    # 4. 优化图表布局
-    fig.update_layout(
-        title="🏗️ 结构受力与支座简图 (实时预览)",
-        xaxis=dict(title="梁坐标 x (m)", range=[-L*0.05, L*1.05], zeroline=False),
-        yaxis=dict(range=[-1, 1], showticklabels=False, zeroline=False, showgrid=False), # Y轴仅做占位，不显示具体数值
-        height=300,
-        showlegend=False,
-        plot_bgcolor="white",
-        margin=dict(l=20, r=20, t=40, b=20)
-    )
+    # 4. 图表排版优化
+    ax.set_xlim(-0.1 * l_span, l_span * 1.1)
+    ax.set_ylim(-1.2, 1.5)
+    ax.set_aspect('equal', adjustable='datalim') # 强制比例统一，避免变形
+    ax.axis('off') # 隐藏杂乱的坐标系
+    fig.tight_layout()
+    
     return fig
-
 
 # ==========================================
 # 1. 核心计算模块 (V3: 全局平衡法支持任意弹簧与超静定)
@@ -281,10 +315,13 @@ with st.sidebar:
         st.session_state.loads = []
         st.rerun()
 
-# --- 主界面计算与绘图 ---
+
 st.info("💡 提示：未配置支座的梁段末端程序将自动识别为【自由端】。配置完成后点击下方按钮计算。")
 
-st.plotly_chart(draw_structure_sketch(L, st.session_state.supports, st.session_state.loads), use_container_width=True)
+# 【升级版】展示教科书级结构简图
+st.markdown("### 🏗️ 结构受力简图 (实时预览)")
+sketch_fig = draw_textbook_sketch(L, st.session_state.supports, st.session_state.loads)
+st.pyplot(sketch_fig, use_container_width=True)
 
 
 if st.button("🚀 执行解析与图表绘制", type="primary", use_container_width=True):
