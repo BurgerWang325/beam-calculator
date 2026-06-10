@@ -360,7 +360,7 @@ if st.button("🚀 执行解析与图表绘制", type="primary", use_container_w
                 
             with col2:
                 fig_M = go.Figure(go.Scatter(x=x_vals, y=M_vals, fill='tozeroy', marker_color='royalblue'))
-                fig_M.update_layout(title="弯矩图 (M-x) [画在受拉侧]", xaxis_title="x (m)", yaxis_title="弯矩 M (N·m)")
+                fig_M.update_layout(title="弯矩图 (M-x)", xaxis_title="x (m)", yaxis_title="弯矩 M (N·m)")
                 fig_M.update_yaxes(autorange="reversed") 
                 st.plotly_chart(fig_M, use_container_width=True)
                 
